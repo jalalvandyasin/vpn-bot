@@ -1,0 +1,161 @@
+import { Telegraf, Markup } from "telegraf";
+
+const BOT_TOKEN = "8657271480:AAEnZqFfYHuom3yBXdRaWw5dyrgzAjTaM-U";
+const ADMIN_ID = "2041781405";
+
+const bot = new Telegraf(BOT_TOKEN);
+
+const CARD_NUMBER = "6219861946807871";
+
+const plans = [
+  { id: "p1", title: "تک کاربره ۱ ماهه ۵ گیگ", price: 300000 },
+  { id: "p2", title: "دو کاربره ۱ ماهه ۵ گیگ", price: 350000 },
+  { id: "p3", title: "تک کاربره ۱ ماهه ۱۰ گیگ", price: 400000 }
+];
+
+const orders = new Map();
+
+function toman(n) {
+  return n.toLocaleString("fa-IR") + " تومان";
+}
+
+function mainMenu() {
+  return Markup.keyboard([
+    ["🛒 خرید پلن"],
+    ["📦 پیگیری سفارش"],
+    ["📚 آموزش اتصال"],
+    ["📞 پشتیبانی"]
+  ]).resize();
+}
+
+bot.start((ctx) => {
+  ctx.reply(
+    "👋 به فروشگاه رسمی ما خوش آمدید\n\nلطفاً از منوی زیر انتخاب نمایید:",
+    mainMenu()
+  );
+});
+
+bot.hears("🛒 خرید پلن", (ctx) => {
+  const buttons = plans.map(p =>
+    [Markup.button.callback(${p.title} - ${toman(p.price)}, BUY:${p.id})]
+  );
+  ctx.reply("لطفاً پلن مورد نظر را انتخاب نمایید:", Markup.inlineKeyboard(buttons));
+});
+
+bot.action(/BUY:(.+)/, async (ctx) => {
+  const planId = ctx.match[1];
+  const plan = plans.find(p => p.id === planId);
+
+  const orderId = ORD-${Date.now()};
+  orders.set(orderId, {
+    userId: ctx.from.id,
+    plan,
+    status: "WAITING_PAYMENT",
+    receiptSent: false
+  });
+
+  await ctx.editMessageText(
+    🧾 سفارش شما با موفقیت ثبت شد\n\n +
+    🔢 کد سفارش: ${orderId}\n +
+    📦 پلن انتخابی: ${plan.title}\n +
+    💰 مبلغ قابل پرداخت: ${toman(plan.price)}\n\n +
+    💳 شماره کارت جهت واریز:\n${CARD_NUMBER}\n\n +
+    پس از پرداخت، روی دکمه زیر کلیک نمایید.
+  );
+
+  await ctx.reply(
+    "برای ارسال رسید پرداخت روی دکمه زیر بزنید 👇",
+    Markup.inlineKeyboard([
+      [Markup.button.callback("📤 ارسال رسید پرداخت", SEND_RECEIPT:${orderId})]
+    ])
+  );
+
+  ctx.answerCbQuery();
+});
+
+bot.action(/SEND_RECEIPT:(.+)/, async (ctx) => {
+  const orderId = ctx.match[1];
+  const order = orders.get(orderId);
+
+  if (!order) return ctx.answerCbQuery("سفارش پیدا نشد");
+
+  await ctx.reply(
+    "لطفا تصویر رسید پرداخت خود را ارسال نمایید: 👇"
+  );
+
+  ctx.answerCbQuery();
+});
+
+bot.on("photo", async (ctx) => {
+  const userId = ctx.from.id;
+
+  const orderEntry = [...orders.entries()].find(
+    ([id, o]) => o.userId === userId && o.status === "WAITING_PAYMENT"
+  );
+
+  if (!orderEntry) return;
+
+  const [orderId, order] = orderEntry;
+
+  if (order.receiptSent) {
+    return ctx.reply("⚠️ رسید شما قبلاً ثبت شده است. لطفا منتظر تایید بمانید.");
+  }
+
+  order.status = "PAYMENT_SUBMITTED";
+  order.receiptSent = true;
+
+  await ctx.reply(
+    "✅ رسید پرداخت شما دریافت شد.\n\nپس از بررسی توسط ادمین به درخواست شما رسیدگی می گردد.\nلطفا از ارسال مجدد رسید خودداری نمایید."
+  );
+
+  const photo = ctx.message.photo.pop().file_id;
+
+  await ctx.telegram.sendPhoto(
+    ADMIN_ID,
+    photo,
+    {
+      caption:
+        💰 رسید جدید دریافت شد\n\n +
+        کد سفارش: ${orderId}\n +
+        پلن: ${order.plan.title}\n\n +
+        برای تحویل:\n/deliver ${orderId} متن_تحویل
+    }
+  );
+});
+
+bot.command("deliver", async (ctx) => {
+  if (String(ctx.from.id) !== ADMIN_ID) return;
+
+  const parts = ctx.message.text.split(" ");
+  const orderId = parts[1];
+  const deliveryText = parts.slice(2).join(" ");
+
+  const order = orders.get(orderId);
+  if (!order) return ctx.reply("سفارش پیدا نشد");
+
+  await ctx.telegram.sendMessage(
+    order.userId,
+    🎉 سرویس شما فعال شد:\n\n${deliveryText}\n\n📚 در صورت نیاز از بخش آموزش استفاده نمایید.
+  );
+
+  order.status = "DELIVERED";
+  ctx.reply("✅ تحویل انجام شد");
+});
+
+bot.hears("📦 پیگیری سفارش", (ctx) => {
+  ctx.reply("لطفا کد سفارش خود را ارسال نمایید:");
+});
+
+bot.hears(/ORD-\d+/, (ctx) => {
+  const order = orders.get(ctx.message.text);
+  if (!order) return ctx.reply("سفارش یافت نشد.");
+
+  ctx.reply(وضعیت سفارش شما: ${order.status});
+});
+
+bot.hears("📚 آموزش اتصال", (ctx) => {
+  ctx.reply(
+    "📱 آموزش اتصال به سرویس\n\nلطفاً سیستم عامل خود را انتخاب نمایید:",
+    Markup.inlineKeyboard([
+      [Markup.button.callback("🤖 آموزش اندروید (v2rayNG)", "ANDROID")],
+      [Markup.button.callback("🍎 آم
