@@ -1,7 +1,7 @@
 import { Telegraf, Markup } from "telegraf";
 
-const BOT_TOKEN = "8657271480:AAEnZqFfYHuom3yBXdRaWw5dyrgzAjTaM-U";
-const ADMIN_ID = "2041781405";
+const BOT_TOKEN = PROCESS.env.BOT_TOKEN;
+const ADMIN_ID = PROCESS.env.ADMIN_ID;
 
 const bot = new Telegraf(BOT_TOKEN);
 
@@ -158,4 +158,5 @@ bot.hears("📚 آموزش اتصال", (ctx) => {
     "📱 آموزش اتصال به سرویس\n\nلطفاً سیستم عامل خود را انتخاب نمایید:",
     Markup.inlineKeyboard([
       [Markup.button.callback("🤖 آموزش اندروید (v2rayNG)", "ANDROID")],
+
       [Markup.button.callback("🍎 آم
